@@ -1,0 +1,16 @@
+# put here your custom config value
+menu "Example Configuration"
+config LED_GPIO
+    int "LED GPIO number"
+    range 0 48
+    default 25
+    help
+	GPIO number (IOxx) for LED control.
+
+config LED_DEFAULT_PERIOD_MS
+    int "LED default blink period (ms)"
+    range 100 10000
+    default 1000
+    help
+	Default period for LED blinking in milliseconds.
+endmenu

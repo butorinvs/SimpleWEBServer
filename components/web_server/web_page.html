@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="ru">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ESP32 LED Control</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .container {
+            background: white;
+            border-radius: 20px;
+            padding: 40px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            max-width: 500px;
+            width: 100%;
+        }
+
+        h1 {
+            color: #333;
+            margin-bottom: 30px;
+            text-align: center;
+            font-size: 28px;
+        }
+
+        .status {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 30px;
+            padding: 20px;
+            background: #f5f5f5;
+            border-radius: 10px;
+        }
+
+        .led-indicator {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            margin-right: 10px;
+            background: #ccc;
+            transition: background 0.3s;
+        }
+
+        .led-indicator.active {
+            background: #4CAF50;
+            box-shadow: 0 0 10px #4CAF50;
+        }
+
+        .status-text {
+            font-size: 18px;
+            color: #666;
+        }
+
+        .form-group {
+            margin-bottom: 25px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 8px;
+            color: #555;
+            font-weight: 500;
+        }
+
+        input[type="number"] {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #ddd;
+            border-radius: 8px;
+            font-size: 16px;
+            transition: border-color 0.3s;
+        }
+
+        input[type="number"]:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        .button-group {
+            display: flex;
+            gap: 10px;
+        }
+
+        button {
+            flex: 1;
+            padding: 14px;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .btn-primary {
+            background: #667eea;
+            color: white;
+        }
+
+        .btn-primary:hover {
+            background: #5568d3;
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+        }
+
+        .btn-secondary {
+            background: #764ba2;
+            color: white;
+        }
+
+        .btn-secondary:hover {
+            background: #5d3a7e;
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(118, 75, 162, 0.4);
+        }
+
+        .btn-danger {
+            background: #e74c3c;
+            color: white;
+        }
+
+        .btn-danger:hover {
+            background: #c0392b;
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(231, 76, 60, 0.4);
+        }
+
+        .info {
+            margin-top: 20px;
+            padding: 15px;
+            background: #e3f2fd;
+            border-radius: 8px;
+            color: #1976d2;
+            font-size: 14px;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+        <h1>🎛️ ESP32 LED Control</h1>
+
+        <div class="status">
+            <div class="led-indicator" id="ledIndicator"></div>
+            <span class="status-text" id="statusText">Загрузка...</span>
+        </div>
+
+        <div class="form-group">
+            <label for="periodInput">Период мигания (мс):</label>
+            <input type="number" id="periodInput" min="100" max="5000" value="1000" step="100">
+        </div>
+
+        <div class="button-group">
+            <button class="btn-primary" onclick="setPeriod()">Установить период</button>
+            <button class="btn-secondary" onclick="toggleLED()">Вкл/Выкл</button>
+        </div>
+
+        <div class="info">
+            <strong>Текущее состояние:</strong><br>
+            Период: <span id="currentPeriod">-</span> мс<br>
+            Статус: <span id="currentStatus">-</span>
+        </div>
+    </div>
+
+    <script>
+        let currentState = {
+            enabled: false,
+            period_ms: 1000
+        };
+
+        // Загрузка состояния при старте
+        function loadState() {
+            fetch('/api/led/state')
+                .then(response => response.json())
+                .then(data => {
+                    currentState = data;
+                    updateUI();
+                })
+                .catch(error => {
+                    console.error('Error loading state:', error);
+                });
+        }
+
+        // Обновление UI
+        function updateUI() {
+            const indicator = document.getElementById('ledIndicator');
+            const statusText = document.getElementById('statusText');
+            const currentPeriod = document.getElementById('currentPeriod');
+            const currentStatus = document.getElementById('currentStatus');
+            const periodInput = document.getElementById('periodInput');
+
+            if (currentState.enabled) {
+                indicator.classList.add('active');
+                statusText.textContent = 'LED включен';
+                currentStatus.textContent = 'Включен';
+            } else {
+                indicator.classList.remove('active');
+                statusText.textContent = 'LED выключен';
+                currentStatus.textContent = 'Выключен';
+            }
+
+            currentPeriod.textContent = currentState.period_ms;
+            periodInput.value = currentState.period_ms;
+        }
+
+        // Установка периода мигания
+        function setPeriod() {
+            const period = parseInt(document.getElementById('periodInput').value);
+            if (period < 100 || period > 5000) {
+                alert('Период должен быть от 100 до 5000 мс');
+                return;
+            }
+
+            fetch('/api/led/blink', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({ period_ms: period })
+            })
+                .then(response => response.json())
+                .then(data => {
+                    if (data.success) {
+                        currentState.period_ms = period;
+                        updateUI();
+                    }
+                })
+                .catch(error => {
+                    console.error('Error setting period:', error);
+                    alert('Ошибка при установке периода');
+                });
+        }
+
+        // Переключение LED
+        function toggleLED() {
+            fetch('/api/led/toggle', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                }
+            })
+                .then(response => response.json())
+                .then(data => {
+                    if (data.success) {
+                        currentState.enabled = data.enabled;
+                        updateUI();
+                    }
+                })
+                .catch(error => {
+                    console.error('Error toggling LED:', error);
+                    alert('Ошибка при переключении LED');
+                });
+        }
+
+        // Автообновление состояния каждые 2 секунды
+        setInterval(loadState, 2000);
+
+        // Обработка input для предотвращения кругового перескока
+        document.getElementById('periodInput').addEventListener('input', function (e) {
+            let value = parseInt(e.target.value);
+            if (isNaN(value)) {
+                return;
+            }
+            // Ограничиваем значение в допустимых пределах
+            if (value < 100) {
+                e.target.value = 100;
+            } else if (value > 5000) {
+                e.target.value = 5000;
+            }
+        });
+
+        // Загрузка при старте
+        loadState();
+
+        // Закрытие соединения при закрытии страницы
+        window.addEventListener('beforeunload', function () {
+            // Используем navigator.sendBeacon для надежной отправки запроса
+            // даже при закрытии страницы
+            navigator.sendBeacon('/api/close');
+        });
+
+        // Также закрываем соединение при событии unload
+        window.addEventListener('unload', function () {
+            navigator.sendBeacon('/api/close');
+        });
+
+        // Дополнительно: закрываем соединение при потере фокуса (опционально)
+        document.addEventListener('visibilitychange', function () {
+            if (document.hidden) {
+                // Страница скрыта - можно закрыть соединение
+                fetch('/api/close', { method: 'GET', keepalive: true }).catch(() => { });
+            }
+        });
+    </script>
+</body>
+
+</html>
