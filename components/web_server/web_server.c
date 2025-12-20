@@ -1,3 +1,14 @@
+/**
+ * @file web_server.c
+ * @brief HTTP веб-сервер для управления LED через REST API
+ * 
+ * Особенности:
+ * - Использует ESP-IDF HTTP Server для обработки запросов
+ * - REST API: GET /api/led/state, POST /api/led/blink, POST /api/led/toggle
+ * - Thread-safe доступ к состоянию LED через mutex
+ * - Автоматическое управление соединениями (keep-alive)
+ */
+
 #include "web_server.h"
 #include "wifi_module.h"
 #include <stdio.h>
@@ -14,10 +25,10 @@
 static const char *TAG = "web_server";
 
 static httpd_handle_t server = NULL;
-static uint32_t led_period_ms = 1000;
-static bool led_enabled = false;
+static uint32_t led_period_ms = 1000;  // Период мигания в миллисекундах
+static bool led_enabled = false;        // Состояние LED (вкл/выкл)
 
-// Mutex для защиты состояния LED
+// Mutex для защиты состояния LED от гонок данных между задачами
 static SemaphoreHandle_t led_mutex = NULL;
 
 /* HTML страница управления LED */
@@ -219,15 +230,16 @@ static void http_server_task(void *pvParameters)
 
     ESP_LOGI(TAG, "Starting HTTP server");
 
+    // Конфигурация HTTP сервера
     httpd_config_t config = HTTPD_DEFAULT_CONFIG();
-    config.server_port = 80;  // Явно указываем порт 80
-    config.lru_purge_enable = true;
-    config.max_open_sockets = 7;
-    config.keep_alive_idle = 5;  // Уменьшаем время keep-alive для освобождения соединений
+    config.server_port = 80;  // Стандартный HTTP порт
+    config.lru_purge_enable = true;  // Автоматическое закрытие неактивных соединений
+    config.max_open_sockets = 7;  // Максимум одновременных соединений
+    config.keep_alive_idle = 5;  // Время до закрытия неактивного соединения (сек)
     config.keep_alive_interval = 3;
     config.keep_alive_count = 3;
-    config.max_uri_handlers = 10;  // Увеличиваем количество обработчиков
-    config.max_resp_headers = 8;   // Увеличиваем количество заголовков ответа
+    config.max_uri_handlers = 10;  // Количество зарегистрированных URI обработчиков
+    config.max_resp_headers = 8;   // Количество заголовков в ответе
 
     // Запуск HTTP сервера
     if (httpd_start(&server, &config) == ESP_OK) {

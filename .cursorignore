@@ -1,6 +1,7 @@
 # ESP-IDF build directory
 build/
 
+.cursorignore
 # SDK configuration backup
 sdkconfig.old
 

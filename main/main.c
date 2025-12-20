@@ -1,3 +1,13 @@
+/**
+ * @file main.c
+ * @brief Главный файл приложения ESP32 Web Server
+ * 
+ * Принцип работы:
+ * - Инициализация WiFi модуля для подключения к сети
+ * - Запуск HTTP веб-сервера для управления LED
+ * - Создание задачи мигания LED, которая читает состояние из веб-сервера
+ */
+
 #include <stdio.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -9,7 +19,7 @@
 
 static const char *TAG = "main";
 
-// GPIO для LED
+// GPIO для LED (настраивается через menuconfig)
 #define LED_GPIO CONFIG_LED_GPIO
 
 /**
@@ -27,17 +37,17 @@ static void led_blink_task(void *pvParameters)
     ESP_LOGI(TAG, "LED blink task started on GPIO %d", LED_GPIO);
 
     while (1) {
-        // Получение состояния LED из веб-сервера
+        // Чтение состояния LED из веб-сервера (синхронизация через mutex)
         bool enabled = web_server_is_led_enabled();
         uint32_t period = web_server_get_led_period();
 
         if (enabled) {
-            // Мигание LED
+            // Мигание LED: переключение состояния каждые period/2 мс
             led_state = !led_state;
             gpio_set_level(LED_GPIO, led_state);
             vTaskDelay(pdMS_TO_TICKS(period / 2));
         } else {
-            // LED выключен
+            // LED выключен - удерживаем низкий уровень
             gpio_set_level(LED_GPIO, 0);
             led_state = false;
             vTaskDelay(pdMS_TO_TICKS(100)); // Небольшая задержка для экономии ресурсов

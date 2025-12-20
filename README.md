@@ -1,11 +1,224 @@
-ESP-IDF template app
-====================
+# ESP32 Web Server - Управление LED через веб-интерфейс
 
-This is a template application to be used with [Espressif IoT Development Framework](https://github.com/espressif/esp-idf).
+Проект представляет собой веб-сервер на микроконтроллере ESP32, который позволяет управлять светодиодом (LED) через веб-интерфейс по WiFi.
 
-Please check [ESP-IDF docs](https://docs.espressif.com/projects/esp-idf/en/latest/get-started/index.html) for getting started instructions.
+## Описание проекта
 
-*Code in this repository is in the Public Domain (or CC0 licensed, at your option.)
-Unless required by applicable law or agreed to in writing, this
-software is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR
-CONDITIONS OF ANY KIND, either express or implied.*
+Проект реализует полнофункциональный веб-сервер на ESP32, который:
+- Подключается к WiFi сети в режиме Station (STA)
+- Предоставляет веб-интерфейс для управления LED
+- Реализует REST API для программного управления
+- Управляет миганием LED с настраиваемым периодом
+
+## Архитектура проекта
+
+Проект состоит из следующих компонентов:
+
+### 1. WiFi модуль (`components/wifi_module/`)
+- **Назначение**: Подключение ESP32 к WiFi сети
+- **Принцип работы**:
+  - Использует ESP-IDF WiFi API в режиме Station
+  - Event-driven архитектура через `esp_event`
+  - Автоматическое переподключение при разрыве соединения (до 5 попыток)
+  - Синхронизация через FreeRTOS Event Groups
+- **Ключевые функции**:
+  - `wifi_module_init()` - инициализация и запуск задачи подключения
+  - `wifi_module_is_connected()` - проверка состояния подключения
+  - `wifi_module_get_ip()` - получение IP адреса устройства
+
+### 2. Web Server модуль (`components/web_server/`)
+- **Назначение**: HTTP веб-сервер с REST API для управления LED
+- **Принцип работы**:
+  - Использует ESP-IDF HTTP Server (`esp_http_server`)
+  - Thread-safe доступ к состоянию LED через FreeRTOS mutex
+  - Автоматическое управление соединениями (keep-alive, LRU purge)
+  - Встроенная HTML страница в код (`web_page.c`)
+- **REST API endpoints**:
+  - `GET /` - главная страница с веб-интерфейсом
+  - `GET /api/led/state` - получение текущего состояния LED (JSON)
+  - `POST /api/led/blink` - установка периода мигания (JSON: `{"period_ms": 1000}`)
+  - `POST /api/led/toggle` - переключение состояния LED (вкл/выкл)
+  - `GET /favicon.ico` - иконка сайта
+  - `GET /test` - тестовый endpoint для диагностики
+- **Веб-интерфейс**:
+  - Современный адаптивный дизайн
+  - Автоматическое обновление состояния каждые 2 секунды
+  - Валидация периода мигания (100-5000 мс)
+  - Визуальный индикатор состояния LED
+
+### 3. Главный модуль (`main/`)
+- **Назначение**: Инициализация системы и управление LED
+- **Принцип работы**:
+  - Инициализация WiFi модуля
+  - Запуск веб-сервера
+  - Создание задачи мигания LED, которая читает состояние из веб-сервера
+  - Управление GPIO для LED
+
+## Структура проекта
+
+```
+SimpleWEBServer/
+├── main/
+│   ├── main.c              # Главный файл приложения
+│   └── Kconfig.projbuild   # Конфигурация проекта (GPIO, период мигания)
+├── components/
+│   ├── wifi_module/
+│   │   ├── wifi_module.c   # Модуль WiFi подключения
+│   │   └── wifi_module.h   # Заголовочный файл
+│   └── web_server/
+│       ├── web_server.c    # HTTP веб-сервер и REST API
+│       ├── web_server.h    # Заголовочный файл
+│       ├── web_page.c      # HTML страница (встроенная в код)
+│       ├── web_page.html   # Исходный HTML файл
+│       └── favicon.c        # Favicon иконка
+├── CMakeLists.txt          # Корневой CMake файл
+└── README.md               # Этот файл
+```
+
+## Настройка проекта
+
+### Требования
+- ESP-IDF версии 4.4 или выше
+- Микроконтроллер ESP32
+- Светодиод, подключенный к GPIO (по умолчанию GPIO 25)
+
+### Конфигурация
+
+1. **Настройка WiFi**:
+   Отредактируйте файл `components/wifi_module/wifi_module.c`:
+   ```c
+   #define WIFI_SSID "Ваша_Сеть"
+   #define WIFI_PASSWORD "Ваш_Пароль"
+   ```
+
+2. **Настройка GPIO для LED**:
+   Выполните команду:
+   ```bash
+   idf.py menuconfig
+   ```
+   Перейдите в меню "Example Configuration" и настройте:
+   - `LED_GPIO` - номер GPIO для LED (по умолчанию 25)
+   - `LED_DEFAULT_PERIOD_MS` - период мигания по умолчанию (по умолчанию 1000 мс)
+
+### Сборка и прошивка
+
+```bash
+# Настройка ESP-IDF (если еще не настроен)
+. $HOME/esp/esp-idf/export.sh
+
+# Сборка проекта
+idf.py build
+
+# Прошивка на ESP32
+idf.py -p /dev/ttyUSB0 flash
+
+# Мониторинг последовательного порта
+idf.py -p /dev/ttyUSB0 monitor
+```
+
+## Использование
+
+1. **Подключение**:
+   - Подключите ESP32 к компьютеру через USB
+   - Прошейте проект на ESP32
+   - ESP32 автоматически подключится к WiFi сети
+
+2. **Доступ к веб-интерфейсу**:
+   - В логах последовательного порта найдите IP адрес ESP32
+   - Откройте браузер и перейдите по адресу `http://<IP_адрес>`
+   - Например: `http://192.168.1.100`
+
+3. **Управление LED**:
+   - **Включение/выключение**: нажмите кнопку "Вкл/Выкл"
+   - **Изменение периода**: введите значение (100-5000 мс) и нажмите "Установить период"
+   - Состояние автоматически обновляется каждые 2 секунды
+
+## REST API
+
+### Получение состояния LED
+```http
+GET /api/led/state
+```
+**Ответ:**
+```json
+{
+  "enabled": true,
+  "period_ms": 1000
+}
+```
+
+### Установка периода мигания
+```http
+POST /api/led/blink
+Content-Type: application/json
+
+{
+  "period_ms": 2000
+}
+```
+**Ответ:**
+```json
+{
+  "success": true
+}
+```
+
+### Переключение LED
+```http
+POST /api/led/toggle
+```
+**Ответ:**
+```json
+{
+  "success": true,
+  "enabled": true
+}
+```
+
+## Технические особенности
+
+### Многозадачность
+- Проект использует FreeRTOS для многозадачности
+- Отдельные задачи для:
+  - WiFi подключения
+  - HTTP сервера
+  - Мигания LED
+
+### Синхронизация данных
+- Состояние LED защищено FreeRTOS mutex для предотвращения гонок данных
+- Все функции доступа к состоянию LED являются thread-safe
+
+### Управление ресурсами
+- HTTP сервер настроен на автоматическое закрытие неактивных соединений (LRU purge)
+- Keep-alive соединения настроены для оптимизации использования памяти
+- Максимум 7 одновременных соединений
+
+### Безопасность
+- WiFi использует WPA2-PSK шифрование
+- Protected Management Frames (PMF) включены
+
+## Логирование
+
+Проект использует ESP-IDF систему логирования:
+- `main` - логи главного модуля
+- `wifi_module` - логи WiFi модуля
+- `web_server` - логи веб-сервера
+
+Уровень логирования можно настроить через `idf.py menuconfig` → `Component config` → `Log output`.
+
+## Возможные улучшения
+
+- [ ] Сохранение настроек WiFi в NVS (Non-Volatile Storage)
+- [ ] WebSocket для real-time обновления состояния
+- [ ] Поддержка нескольких LED
+- [ ] OTA обновление прошивки
+- [ ] HTTPS поддержка
+- [ ] Аутентификация для веб-интерфейса
+
+## Лицензия
+
+Код в этом репозитории находится в Public Domain (или CC0 лицензия, на ваш выбор).
+
+## Автор
+
+Проект создан для демонстрации возможностей ESP32 в качестве веб-сервера для управления устройствами через WiFi.

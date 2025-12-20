@@ -1,6 +1,6 @@
 # ESP-IDF build directory
 build/
-
+.gitignore
 # SDK configuration backup
 sdkconfig.old
 
